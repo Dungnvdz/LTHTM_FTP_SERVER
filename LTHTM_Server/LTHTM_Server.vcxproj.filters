@@ -19,6 +19,9 @@
     <Filter Include="Source Files\ftproot">
       <UniqueIdentifier>{60b8be02-6fe0-4b9b-a19b-18ebc7a4ca63}</UniqueIdentifier>
     </Filter>
+    <Filter Include="lib">
+      <UniqueIdentifier>{7ea12c06-2195-4831-b12a-fb8fb1c16b42}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="ftpserver.cpp">
@@ -42,6 +45,27 @@
     <ClCompile Include="servercli.h">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\..\..\Downloads\SMTPServer\tcpserver.cpp">
+      <Filter>lib</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\..\..\Downloads\SMTPServer\session.cpp">
+      <Filter>lib</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\..\..\Downloads\SMTPServer\tcpsocket.cpp">
+      <Filter>lib</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\..\..\Downloads\SMTPServer\serverconfig.cpp">
+      <Filter>lib</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\..\..\Downloads\SMTPServer\cli.cpp">
+      <Filter>lib</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\..\..\Downloads\SMTPServer\tcpserversocket.cpp">
+      <Filter>lib</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\..\..\Downloads\SMTPServer\socket.cpp">
+      <Filter>lib</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="ftpserver.h">
@@ -55,6 +79,27 @@
     </ClInclude>
     <ClInclude Include="ftpsession.h">
       <Filter>Source Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\..\Downloads\SMTPServer\tcpserver.h">
+      <Filter>lib</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\..\Downloads\SMTPServer\serverconfig.h">
+      <Filter>lib</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\..\Downloads\SMTPServer\session.h">
+      <Filter>lib</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\..\Downloads\SMTPServer\tcpsocket.h">
+      <Filter>lib</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\..\Downloads\SMTPServer\cli.h">
+      <Filter>lib</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\..\Downloads\SMTPServer\tcpserversocket.h">
+      <Filter>lib</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\..\Downloads\SMTPServer\socket.h">
+      <Filter>lib</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
