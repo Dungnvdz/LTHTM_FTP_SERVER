@@ -42,28 +42,28 @@
     <ClCompile Include="main.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="servercli.h">
+    <ClCompile Include="ftpfilesystem.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\..\..\Downloads\SMTPServer\tcpserver.cpp">
+    <ClCompile Include="..\libs\tcpsocket.cpp">
       <Filter>lib</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\..\..\Downloads\SMTPServer\session.cpp">
+    <ClCompile Include="..\libs\cli.cpp">
       <Filter>lib</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\..\..\Downloads\SMTPServer\tcpsocket.cpp">
+    <ClCompile Include="..\libs\tcpserversocket.cpp">
       <Filter>lib</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\..\..\Downloads\SMTPServer\serverconfig.cpp">
+    <ClCompile Include="..\libs\socket.cpp">
       <Filter>lib</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\..\..\Downloads\SMTPServer\cli.cpp">
+    <ClCompile Include="..\libs\tcpserver.cpp">
       <Filter>lib</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\..\..\Downloads\SMTPServer\tcpserversocket.cpp">
+    <ClCompile Include="..\libs\session.cpp">
       <Filter>lib</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\..\..\Downloads\SMTPServer\socket.cpp">
+    <ClCompile Include="..\libs\serverconfig.cpp">
       <Filter>lib</Filter>
     </ClCompile>
   </ItemGroup>
@@ -80,25 +80,31 @@
     <ClInclude Include="ftpsession.h">
       <Filter>Source Files</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\..\..\Downloads\SMTPServer\tcpserver.h">
+    <ClInclude Include="servercli.h">
+      <Filter>Source Files</Filter>
+    </ClInclude>
+    <ClInclude Include="ftpfilesystem.h">
+      <Filter>Source Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\libs\tcpsocket.h">
       <Filter>lib</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\..\..\Downloads\SMTPServer\serverconfig.h">
+    <ClInclude Include="..\libs\cli.h">
       <Filter>lib</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\..\..\Downloads\SMTPServer\session.h">
+    <ClInclude Include="..\libs\tcpserversocket.h">
       <Filter>lib</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\..\..\Downloads\SMTPServer\tcpsocket.h">
+    <ClInclude Include="..\libs\tcpserver.h">
       <Filter>lib</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\..\..\Downloads\SMTPServer\cli.h">
+    <ClInclude Include="..\libs\session.h">
       <Filter>lib</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\..\..\Downloads\SMTPServer\tcpserversocket.h">
+    <ClInclude Include="..\libs\serverconfig.h">
       <Filter>lib</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\..\..\Downloads\SMTPServer\socket.h">
+    <ClInclude Include="..\libs\socket.h">
       <Filter>lib</Filter>
     </ClInclude>
   </ItemGroup>
