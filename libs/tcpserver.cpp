@@ -64,8 +64,8 @@ void TCPServer::stop()
 {
     try
     {
+        running = false; // dat truoc khi dong socket de run() thoat ma khong bao loi accept()
         master.close();
-        running = false;
         this->cleanServer();
     }
     catch(SocketException& e)

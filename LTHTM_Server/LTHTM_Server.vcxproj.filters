@@ -19,6 +19,9 @@
     <Filter Include="Source Files\ftproot">
       <UniqueIdentifier>{60b8be02-6fe0-4b9b-a19b-18ebc7a4ca63}</UniqueIdentifier>
     </Filter>
+    <Filter Include="lib">
+      <UniqueIdentifier>{7ea12c06-2195-4831-b12a-fb8fb1c16b42}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="ftpserver.cpp">
@@ -39,8 +42,29 @@
     <ClCompile Include="main.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="servercli.h">
+    <ClCompile Include="ftpfilesystem.cpp">
       <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\libs\tcpsocket.cpp">
+      <Filter>lib</Filter>
+    </ClCompile>
+    <ClCompile Include="..\libs\cli.cpp">
+      <Filter>lib</Filter>
+    </ClCompile>
+    <ClCompile Include="..\libs\tcpserversocket.cpp">
+      <Filter>lib</Filter>
+    </ClCompile>
+    <ClCompile Include="..\libs\socket.cpp">
+      <Filter>lib</Filter>
+    </ClCompile>
+    <ClCompile Include="..\libs\tcpserver.cpp">
+      <Filter>lib</Filter>
+    </ClCompile>
+    <ClCompile Include="..\libs\session.cpp">
+      <Filter>lib</Filter>
+    </ClCompile>
+    <ClCompile Include="..\libs\serverconfig.cpp">
+      <Filter>lib</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
@@ -55,6 +79,33 @@
     </ClInclude>
     <ClInclude Include="ftpsession.h">
       <Filter>Source Files</Filter>
+    </ClInclude>
+    <ClInclude Include="servercli.h">
+      <Filter>Source Files</Filter>
+    </ClInclude>
+    <ClInclude Include="ftpfilesystem.h">
+      <Filter>Source Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\libs\tcpsocket.h">
+      <Filter>lib</Filter>
+    </ClInclude>
+    <ClInclude Include="..\libs\cli.h">
+      <Filter>lib</Filter>
+    </ClInclude>
+    <ClInclude Include="..\libs\tcpserversocket.h">
+      <Filter>lib</Filter>
+    </ClInclude>
+    <ClInclude Include="..\libs\tcpserver.h">
+      <Filter>lib</Filter>
+    </ClInclude>
+    <ClInclude Include="..\libs\session.h">
+      <Filter>lib</Filter>
+    </ClInclude>
+    <ClInclude Include="..\libs\serverconfig.h">
+      <Filter>lib</Filter>
+    </ClInclude>
+    <ClInclude Include="..\libs\socket.h">
+      <Filter>lib</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
