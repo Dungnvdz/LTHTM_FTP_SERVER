@@ -24,16 +24,6 @@ void ServerCLI::initCmd()
     addCmd("restart", CLI_CAST(&ServerCLI::doRestart));
     addCmd("status", CLI_CAST(&ServerCLI::doStatus));
     addCmd("help", CLI_CAST(&ServerCLI::doHelp));
-    addCmd("trace", CLI_CAST(&ServerCLI::doTrace));
-}
-
-void ServerCLI::doTrace(char* cmd_argv[], int cmd_argc)
-{
-    if (cmd_argc >= 2 && _stricmp(cmd_argv[1], "on") == 0)
-        ftp->setTrace(true);
-    else if (cmd_argc >= 2 && _stricmp(cmd_argv[1], "off") == 0)
-        ftp->setTrace(false);
-    cout << "Trace: " << (ftp->getTrace() ? "on" : "off") << endl;
 }
 
 void ServerCLI::doStart(char* cmd_argv[], int cmd_argc)
@@ -74,7 +64,6 @@ void ServerCLI::doHelp(char* cmd_argv[], int cmd_argc)
     cout << "- stop                Tat FTP server" << endl;
     cout << "- restart             Khoi dong lai FTP server" << endl;
     cout << "- status              Trang thai FTP server" << endl;
-    cout << "- trace on|off        Bat/tat hien thi lenh va ma phan hoi" << endl;
     cout << "- help                Tro giup" << endl;
     cout << "- quit                Thoat" << endl;
 }

@@ -230,10 +230,40 @@ int FTPServer::readCmd(TcpSocket* slave, char* buffer, int buflen)
             buffer[0] = 0;
             return n > 0 ? READ_TOO_LONG : READ_CLOSED;
         }
-        buffer[byteRead] = 0;
-        while (byteRead > 0 && (buffer[byteRead - 1] == '\n' || buffer[byteRead - 1] == '\r'))
-            buffer[--byteRead] = 0;
-        return byteRead;
+        int out = 0;
+        for (int i = 0; i < byteRead; i++)
+        {
+            unsigned char c = (unsigned char)buffer[i];
+            if (c == 0xFF && i + 1 < byteRead)
+            {
+                unsigned char op = (unsigned char)buffer[i + 1];
+                if (op == 0xFF)
+                {
+                    buffer[out++] = (char)0xFF;
+                    i++;
+                }
+                else if (op >= 0xFB && op <= 0xFE)
+                    i += 2;
+                else if (op == 0xFA)
+                {
+                    i += 2;
+                    while (i + 1 < byteRead && !((unsigned char)buffer[i] == 0xFF && (unsigned char)buffer[i + 1] == 0xF0))
+                        i++;
+                    i++;
+                }
+                else
+                    i++;
+            }
+            else if (c == 0x08 || c == 0x7F)
+            {
+                if (out > 0)
+                    out--;
+            }
+            else if (c >= 0x20 || c == '\t')
+                buffer[out++] = (char)c;
+        }
+        buffer[out] = 0;
+        return out;
     }
     catch (SocketException&)
     {
@@ -375,8 +405,6 @@ void FTPServer::startNewSession(TcpSocket* slave)
 
 void FTPServer::printTrace(int sessionId, const string& remote, const string& text, const string& prefix)
 {
-    if (!trace)
-        return;
     std::lock_guard<std::mutex> lock(consoleMutex);
     size_t start = 0;
     while (start < text.size())
