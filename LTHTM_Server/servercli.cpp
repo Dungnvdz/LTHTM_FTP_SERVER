@@ -1,12 +1,9 @@
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
 #include <iostream>
 #include "servercli.h"
 
 ServerCLI::ServerCLI() : CmdLineInterface("server>")
 {
     ftp = new FTPServer();
-    initConsole();
     initCmd();
 
     if (ftp->start())
@@ -18,22 +15,6 @@ ServerCLI::ServerCLI() : CmdLineInterface("server>")
 ServerCLI::~ServerCLI()
 {
     delete ftp;
-}
-
-void ServerCLI::initConsole()
-{
-    system("color f0");
-    SetConsoleTitleW(L"Chuong trinh FTP Server");
-    SetConsoleOutputCP(CP_UTF8);
-    HANDLE hdlConsole = GetStdHandle(STD_OUTPUT_HANDLE);
-    CONSOLE_FONT_INFOEX consoleFont;
-    consoleFont.cbSize = sizeof(consoleFont);
-    if (GetCurrentConsoleFontEx(hdlConsole, FALSE, &consoleFont))
-    {
-        wcscpy_s(consoleFont.FaceName, L"Consolas");
-        consoleFont.dwFontSize = {11, 24};
-        SetCurrentConsoleFontEx(hdlConsole, FALSE, &consoleFont);
-    }
 }
 
 void ServerCLI::initCmd()
