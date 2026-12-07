@@ -20,15 +20,12 @@ private:
     std::mutex sessionMutex;
     std::condition_variable sessionCv;
     std::atomic<int> nextSessionId{1};
-    std::atomic<bool> trace{true};
     std::mutex consoleMutex;
     void printTrace(int sessionId, const string& remote, const string& text, const string& prefix = "");
 public:
     FTPServer(unsigned short port = 21);
     ~FTPServer();
     string getStatus();
-    void setTrace(bool on) { trace = on; }
-    bool getTrace() const { return trace; }
 
 protected:
     void configServer();

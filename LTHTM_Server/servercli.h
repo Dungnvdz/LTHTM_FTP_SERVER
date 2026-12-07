@@ -19,7 +19,6 @@ private:
     void doStatus(char* cmd_argv[], int cmd_argc);
     void doRestart(char* cmd_argv[], int cmd_argc);
     void doHelp(char* cmd_argv[], int cmd_argc);
-    void doTrace(char* cmd_argv[], int cmd_argc);
 };
 
 #endif
