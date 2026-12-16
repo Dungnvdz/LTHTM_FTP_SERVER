@@ -9,12 +9,11 @@
 const char FTP_CONF_FILE_NAME[] = "ftp.conf";
 const char FTP_ACC_FILE_NAME[] = "ftpaccount.conf";
 
-const int FTP_CMD_BUF_LEN = 1024;   // do dai toi da cua mot dong lenh
+const int FTP_CMD_BUF_LEN = 1024;
 
-// Ket qua dac biet cua readCmd()
-const int READ_CLOSED = -1;         // Client da ngat ket noi
-const int READ_TIMEOUT = -2;        // het thoi gian cho (conn-timeout)
-const int READ_TOO_LONG = -3;       // dong lenh dai qua FTP_CMD_BUF_LEN
+const int READ_CLOSED = -1;
+const int READ_TIMEOUT = -2;
+const int READ_TOO_LONG = -3;
 
 FTPServer::FTPServer(unsigned short port) : TCPServer(port)
 {
@@ -42,16 +41,12 @@ static string currentTime()
     return buf;
 }
 
-// ---------------- Cau hinh ----------------
-
-// Doc ftp.conf, moi dong co dang: ten=gia tri
 void FTPServer::loadServerConfig(const string& confFileName)
 {
     ifstream f(confFileName);
     if (!f.good())
         throw ServerConfigException("can not open FTP configure file\n");
 
-    // Gia tri mac dinh, dung khi tep cau hinh khong co dong tuong ung
     port = 21;
     connTimeout = 0;
     logging = false;
@@ -103,7 +98,6 @@ void FTPServer::loadServerConfig(const string& confFileName)
     getServerConfig()->setPasvRange(pasvMin, pasvMax);
 }
 
-// Doi chuoi sang so, bao loi neu khong phai so hoac nam ngoai [minVal, maxVal]
 long FTPServer::parseNumber(const string& key, const string& val, long minVal, long maxVal)
 {
     char* end = NULL;
@@ -113,7 +107,6 @@ long FTPServer::parseNumber(const string& key, const string& val, long minVal, l
     return n;
 }
 
-// Goi khi bat Server: doc cau hinh, nap tai khoan, tao thu muc goc
 void FTPServer::configServer()
 {
     try
@@ -134,7 +127,6 @@ void FTPServer::configServer()
     getServerConfig()->setRootDir(root.string());
 }
 
-// Goi khi tat Server: dong moi phien, cho cac phien ket thuc (toi da 10 giay)
 void FTPServer::cleanServer()
 {
     {
@@ -169,10 +161,6 @@ void FTPServer::initCmd()
     addCmd(FTP_OPTS, FUNC_CAST(&FTPSession::doOpts));
 }
 
-// ---------------- Doc va phan tich lenh ----------------
-
-// Doc mot dong lenh (ket thuc bang CRLF). Tra ve do dai lenh,
-// hoac READ_CLOSED / READ_TIMEOUT / READ_TOO_LONG.
 int FTPServer::readCmd(TcpSocket* slave, char* buffer, int buflen)
 {
     int n;
@@ -183,7 +171,6 @@ int FTPServer::readCmd(TcpSocket* slave, char* buffer, int buflen)
             return READ_TIMEOUT;
         if (n <= 0)
             return READ_CLOSED;
-        // Khong thay '\n' => dong qua dai: doc bo phan con lai cua dong
         if (buffer[n - 1] != '\n')
         {
             char c = 0;
@@ -198,14 +185,13 @@ int FTPServer::readCmd(TcpSocket* slave, char* buffer, int buflen)
         return READ_CLOSED;
     }
 
-    // Chi giu cac ky tu in duoc (bo \r \n). Ho tro phim Backspace khi go lenh bang telnet.
     int len = 0;
     for (int i = 0; i < n; i++)
     {
         unsigned char c = (unsigned char)buffer[i];
-        if (c == 0xFF)                  // telnet gui lenh dieu khien 3 byte bat dau bang 0xFF: bo qua
+        if (c == 0xFF)
             i += 2;
-        else if (c == 0x08 || c == 0x7F) // Backspace: xoa ky tu truoc
+        else if (c == 0x08 || c == 0x7F)
         {
             if (len > 0)
                 len--;
@@ -217,7 +203,6 @@ int FTPServer::readCmd(TcpSocket* slave, char* buffer, int buflen)
     return len;
 }
 
-// Tach "RETR a.txt" thanh argv[0] = "RETR", argv[1] = "a.txt"; tra ve so thu tu cua lenh
 unsigned short FTPServer::parseCmd(char* sCmdBuf, int len, char* cmd_argv[], int& cmd_argc)
 {
     cmd_argc = 0;
@@ -238,21 +223,18 @@ unsigned short FTPServer::parseCmd(char* sCmdBuf, int len, char* cmd_argv[], int
     return SERVER_CMD_UNKNOWN;
 }
 
-// ---------------- Mot phien lam viec (chay tren luong rieng) ----------------
-
 void FTPServer::startNewSession(TcpSocket* slave)
 {
     string remote = "?";
     try
     {
         remote = slave->getRemoteAddress() + ":" + to_string(slave->getRemotePort());
-        slave->setNoDelay(); // gui phan hoi ngay, khong cho gop goi (tranh tre ~200 ms)
+        slave->setNoDelay();
     }
     catch (SocketException&)
     {
     }
 
-    // 1. Tao phien moi (tu choi neu da du so phien toi da)
     FTPSession* session;
     int id;
     {
@@ -274,8 +256,7 @@ void FTPServer::startNewSession(TcpSocket* slave)
         sessions.insert(session);
     }
 
-    // 2. Chao Client, sau do lap: doc lenh -> xu ly -> ghi log
-    ostringstream log; // nhat ky cua phien, ghi ra tep khi phien ket thuc
+    ostringstream log;
     log << "--- Session start ---\n";
     log << "Remote IP: " << remote << "\n";
     log << "Time: " << currentTime() << "\n";
@@ -308,7 +289,6 @@ void FTPServer::startNewSession(TcpSocket* slave)
                 continue;
             }
 
-            // Che mat khau truoc khi in ra man hinh va ghi log
             string shown = cmdBuffer;
             if (_strnicmp(cmdBuffer, "PASS ", 5) == 0)
                 shown = "PASS ****";
@@ -327,7 +307,6 @@ void FTPServer::startNewSession(TcpSocket* slave)
     }
     printTrace(id, remote, "*** Ket thuc phien");
 
-    // 3. Ghi log, xoa phien khoi danh sach
     if (logging)
     {
         log << "--- Session end ---\n";
