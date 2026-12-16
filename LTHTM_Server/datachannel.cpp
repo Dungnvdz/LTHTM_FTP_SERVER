@@ -4,34 +4,29 @@
 using namespace std;
 namespace fs = std::filesystem;
 
-static atomic<unsigned int> nextPortOffset{0};
-static atomic<unsigned int> nextTempId{0};
-
 DataChannel::~DataChannel()
 {
     close();
 }
 
+// Thu lan luot cac cong tu minPort den maxPort, cong nao mo duoc thi dung cong do
 bool DataChannel::openPassive(unsigned short minPort, unsigned short maxPort, unsigned short& port)
 {
     close();
     aborted = false;
-    unsigned int range = (unsigned int)maxPort - minPort + 1;
-    unsigned int start = nextPortOffset.fetch_add(1) % range;
-    for (unsigned int i = 0; i < range; i++)
+    for (unsigned int p = minPort; p <= maxPort; p++)
     {
-        unsigned short p = (unsigned short)(minPort + (start + i) % range);
         try
         {
-            TcpServerSocket* s = new TcpServerSocket(p, 1);
+            TcpServerSocket* s = new TcpServerSocket((unsigned short)p, 1);
             lock_guard<mutex> lock(mtx);
             listenSocket = s;
-            port = p;
-            nextPortOffset = (p - minPort + 1) % range;
+            port = (unsigned short)p;
             return true;
         }
         catch (SocketException&)
         {
+            // cong dang bi chiem, thu cong tiep theo
         }
     }
     return false;
@@ -43,6 +38,8 @@ bool DataChannel::isPassiveOpen()
     return listenSocket != nullptr;
 }
 
+// Cho Client ket noi vao cong Passive, toi da timeoutSec giay.
+// Chi nhan ket noi tu dung IP cua Client tren kenh dieu khien.
 bool DataChannel::acceptConnection(int timeoutSec, const string& expectedIp)
 {
     if (!isPassiveOpen())
@@ -52,28 +49,27 @@ bool DataChannel::acceptConnection(int timeoutSec, const string& expectedIp)
         TcpSocket* s = nullptr;
         try
         {
-            s = listenSocket->accept(1);
-            if (s && !expectedIp.empty() && s->getRemoteAddress() != expectedIp)
-            {
-                delete s;
-                s = nullptr;
-            }
+            s = listenSocket->accept(1); // cho toi da 1 giay, khong co ai thi tra ve NULL
         }
         catch (SocketException&)
         {
-            delete s;
             return false;
         }
-        if (s)
+        if (s == nullptr)
+            continue;
+        if (s->getRemoteAddress() != expectedIp)
         {
-            lock_guard<mutex> lock(mtx);
-            dataSocket = s;
-            return true;
+            delete s; // ket noi la, bo qua
+            continue;
         }
+        lock_guard<mutex> lock(mtx);
+        dataSocket = s;
+        return true;
     }
     return false;
 }
 
+// Doc tep theo tung khoi 8 KB va gui qua kenh du lieu
 int DataChannel::sendFile(const fs::path& path)
 {
     ifstream in(path, ios::binary);
@@ -82,41 +78,21 @@ int DataChannel::sendFile(const fs::path& path)
     char buffer[BLOCK_SIZE];
     try
     {
-        while (in)
-        {
-            in.read(buffer, BLOCK_SIZE);
-            streamsize n = in.gcount();
-            if (n > 0)
-                dataSocket->send(buffer, (int)n);
-        }
+        while (in.read(buffer, BLOCK_SIZE) || in.gcount() > 0)
+            dataSocket->send(buffer, (int)in.gcount());
     }
     catch (SocketException&)
     {
         return TRANSFER_ABORTED;
     }
-    if (in.bad())
-        return TRANSFER_FILE_ERROR;
-    return aborted ? TRANSFER_ABORTED : TRANSFER_OK;
+    if (aborted)
+        return TRANSFER_ABORTED;
+    return TRANSFER_OK;
 }
 
+// Nhan du lieu tu kenh du lieu va ghi vao tep cho toi khi Client dong ket noi.
+// Neu loi giua chung thi xoa tep dang ghi do.
 int DataChannel::receiveFile(const fs::path& path)
-{
-    fs::path tmp = path;
-    tmp += L".part" + to_wstring(nextTempId.fetch_add(1));
-    int result = receiveToFile(tmp);
-    error_code ec;
-    if (result == TRANSFER_OK)
-    {
-        fs::rename(tmp, path, ec);
-        if (ec)
-            result = TRANSFER_WRITE_ERROR;
-    }
-    if (result != TRANSFER_OK)
-        fs::remove(tmp, ec);
-    return result;
-}
-
-int DataChannel::receiveToFile(const fs::path& path)
 {
     ofstream out(path, ios::binary | ios::trunc);
     if (!out.good())
@@ -128,23 +104,27 @@ int DataChannel::receiveToFile(const fs::path& path)
         int n;
         while ((n = dataSocket->recv(buffer, BLOCK_SIZE)) > 0)
         {
-            out.write(buffer, n);
-            if (!out.good())
+            if (!out.write(buffer, n))
             {
-                result = TRANSFER_WRITE_ERROR;
+                result = TRANSFER_WRITE_ERROR; // loi ghi / day dia
                 break;
             }
         }
     }
     catch (SocketException&)
     {
-        result = TRANSFER_ABORTED;
+        result = TRANSFER_ABORTED; // Client ngat ket noi dot ngot
     }
     if (result == TRANSFER_OK && aborted)
         result = TRANSFER_ABORTED;
     out.close();
     if (result == TRANSFER_OK && out.fail())
         result = TRANSFER_WRITE_ERROR;
+    if (result != TRANSFER_OK)
+    {
+        error_code ec;
+        fs::remove(path, ec);
+    }
     return result;
 }
 
@@ -157,6 +137,7 @@ void DataChannel::close()
     listenSocket = nullptr;
 }
 
+// Goi tu luong khac khi tat Server: ngat ket noi du lieu dang truyen
 void DataChannel::abort()
 {
     aborted = true;
