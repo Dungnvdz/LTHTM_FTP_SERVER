@@ -10,7 +10,7 @@ typedef char raw_type;       // Type used for raw data on this platform
 #include <arpa/inet.h>       // For inet_addr()
 #include <unistd.h>          // For close()
 #include <netinet/in.h>      // For sockaddr_in
-#include <netinet/tcp.h>      // For TCP_NODELAY
+#include <netinet/tcp.h>
 typedef void raw_type;       // Type used for raw data on this platform
 #endif
 
