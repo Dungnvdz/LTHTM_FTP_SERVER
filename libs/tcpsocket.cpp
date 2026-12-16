@@ -10,6 +10,7 @@ typedef char raw_type;       // Type used for raw data on this platform
 #include <arpa/inet.h>       // For inet_addr()
 #include <unistd.h>          // For close()
 #include <netinet/in.h>      // For sockaddr_in
+#include <netinet/tcp.h>      // For TCP_NODELAY
 typedef void raw_type;       // Type used for raw data on this platform
 #endif
 
@@ -282,6 +283,12 @@ void TcpSocket::shutdown(int& type)
     else if(type==SHUTDOWN_BOTH)
         ::shutdown(sockDesc,SHUT_RDWR);
 #endif // _WIN32
+}
+
+void TcpSocket::setNoDelay()
+{
+    int on = 1;
+    setsockopt(sockDesc, IPPROTO_TCP, TCP_NODELAY, (const char*)&on, sizeof(on));
 }
 
 string TcpSocket::getRemoteAddress()

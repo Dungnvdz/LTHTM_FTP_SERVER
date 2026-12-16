@@ -1,25 +1,31 @@
 #include <cstring>
+#include <iostream>
+#include <mutex>
 #include "ftpsession.h"
 
-const int DATA_CONNECT_TIMEOUT = 10;
+const int DATA_CONNECT_TIMEOUT = 10; // so giay cho Client mo kenh du lieu
 
-static string quotePath(const string& path)
+// Nhieu phien cung in ra man hinh nen can khoa de cac dong khong bi tron vao nhau
+static std::mutex consoleMutex;
+
+void printTrace(int sessionId, const string& remote, const string& text)
 {
-    string r = "\"";
-    for (char c : path)
-    {
-        r += c;
-        if (c == '"')
-            r += '"';
-    }
-    return r + "\"";
+    std::lock_guard<std::mutex> lock(consoleMutex);
+    cout << "[#" << sessionId << " " << remote << "] " << text << endl;
 }
 
-FTPSession::FTPSession(TcpSocket* slave, ServerConfig* conf)
+// Dat duong dan trong dau nhay kep: /docs -> "/docs"
+static string quotePath(const string& path)
+{
+    return "\"" + path + "\"";
+}
+
+FTPSession::FTPSession(TcpSocket* slave, ServerConfig* conf, int id, const string& remote)
     : Session(slave, conf), fileSystem(((FTPServerConfig*)conf)->getRootDir())
 {
     this->info = new FTPSessionInfo();
-    this->quitSession = false;
+    this->id = id;
+    this->remote = remote;
     reset();
 }
 
@@ -38,21 +44,28 @@ void FTPSession::reset()
     info->transferType = 'A';
 }
 
+// Gui mot dong toi Client, dong thoi luu lai (ghi log) va in ra man hinh
+void FTPSession::sendLine(const string& line)
+{
+    response += line + "\n";
+    slave->send(line + "\r\n");
+    printTrace(id, remote, "S: " + line);
+}
+
+// Gui phan hoi dang "<ma> <noi dung>"
 void FTPSession::reply(int code, const string& text)
 {
-    string line = to_string(code) + " " + text + "\r\n";
-    response += line;
-    slave->send(line);
-    if (onReply)
-        onReply(line);
+    sendLine(to_string(code) + " " + text);
 }
 
 void FTPSession::sendGreeting()
 {
     response.clear();
-    reply(220, "FTP Server Nhom 5 san sang phuc vu");
+    reply(220, "Server san sang");
 }
 
+// Goi truoc moi lenh: xoa phan hoi cu. Neu lenh nay khong phai RNFR/RNTO
+// thi huy yeu cau doi ten dang cho (RNTO phai di ngay sau RNFR).
 void FTPSession::beginCommand(const char* cmdName)
 {
     response.clear();
@@ -60,12 +73,16 @@ void FTPSession::beginCommand(const char* cmdName)
         info->renameFrom.clear();
 }
 
+// Goi tu luong khac khi tat Server: ngat kenh du lieu va kenh dieu khien
 void FTPSession::close()
 {
     quitSession = true;
     dataChannel.abort();
     int how = SHUTDOWN_BOTH;
     slave->shutdown(how);
+    // Tren Windows, shutdown() khong danh thuc duoc luong dang cho recv(),
+    // phai dong han socket thi luong cua phien moi thoat ra ngay.
+    slave->close();
 }
 
 bool FTPSession::checkLogin()
@@ -78,11 +95,15 @@ bool FTPSession::checkLogin()
     return true;
 }
 
+// Lay tham so cua lenh ("" neu khong co)
 string FTPSession::getArg(char* cmd_argv[], int cmd_argc)
 {
-    return cmd_argc >= 2 ? string(cmd_argv[1]) : string();
+    if (cmd_argc >= 2)
+        return cmd_argv[1];
+    return "";
 }
 
+// ---------------- Dang nhap ----------------
 
 void FTPSession::doUser(char* cmd_argv[], int cmd_argc)
 {
@@ -125,6 +146,7 @@ void FTPSession::doPass(char* cmd_argv[], int cmd_argc)
     }
 }
 
+// ---------------- Thu muc ----------------
 
 void FTPSession::doPwd(char* cmd_argv[], int cmd_argc)
 {
@@ -158,6 +180,7 @@ void FTPSession::doCwd(char* cmd_argv[], int cmd_argc)
     reply(250, "CWD successful. " + quotePath(path) + " is current directory.");
 }
 
+// CDUP = CWD ..
 void FTPSession::doCdup(char* cmd_argv[], int cmd_argc)
 {
     char up[] = "..";
@@ -165,6 +188,7 @@ void FTPSession::doCdup(char* cmd_argv[], int cmd_argc)
     doCwd(argv, 2);
 }
 
+// ---------------- Kenh du lieu ----------------
 
 void FTPSession::doPasv(char* cmd_argv[], int cmd_argc)
 {
@@ -176,22 +200,14 @@ void FTPSession::doPasv(char* cmd_argv[], int cmd_argc)
         reply(425, "Can't open data connection.");
         return;
     }
-    string ip;
-    try
-    {
-        ip = slave->getLocalAddress();
-    }
-    catch (SocketException&)
-    {
-        dataChannel.close();
-        reply(425, "Can't open data connection.");
-        return;
-    }
+    // IP gui cho Client la IP cua Server tren kenh dieu khien, vd 127.0.0.1 -> 127,0,0,1
+    string ip = slave->getLocalAddress();
     for (char& c : ip)
     {
         if (c == '.')
             c = ',';
     }
+    // Cong P gui duoi dang 2 so: p1 = P / 256, p2 = P % 256
     reply(227, "Entering Passive Mode (" + ip + "," + to_string(port / 256) + "," + to_string(port % 256) + ")");
 }
 
@@ -205,18 +221,16 @@ void FTPSession::doType(char* cmd_argv[], int cmd_argc)
         reply(501, "Syntax error in parameters or arguments.");
         return;
     }
-    if (t == "I" || t == "L 8")
-        info->transferType = 'I';
-    else if (t == "A" || t == "A N")
-        info->transferType = 'A';
-    else
+    if (t != "A" && t != "I")
     {
         reply(504, "Command not implemented for that parameter.");
         return;
     }
-    reply(200, string("Type set to ") + info->transferType);
+    info->transferType = t[0];
+    reply(200, "Type set to " + t);
 }
 
+// ---------------- Tai tep ----------------
 
 void FTPSession::doRetr(char* cmd_argv[], int cmd_argc)
 {
@@ -228,6 +242,7 @@ void FTPSession::doRetr(char* cmd_argv[], int cmd_argc)
         reply(501, "Syntax error in parameters or arguments.");
         return;
     }
+    // 1. Kiem tra tep
     string path;
     if (!fileSystem.resolvePath(info->currentDir, arg, path) || !fileSystem.isFile(path))
     {
@@ -235,6 +250,7 @@ void FTPSession::doRetr(char* cmd_argv[], int cmd_argc)
         reply(550, "File not found");
         return;
     }
+    // 2. Cho Client ket noi vao cong Passive
     if (!dataChannel.isPassiveOpen())
     {
         reply(425, "Can't open data connection. Use PASV first.");
@@ -246,6 +262,7 @@ void FTPSession::doRetr(char* cmd_argv[], int cmd_argc)
         reply(425, "Can't open data connection.");
         return;
     }
+    // 3. Gui tep roi dong kenh du lieu
     reply(150, "Opening data channel for file download from server of " + quotePath(path));
     int result = dataChannel.sendFile(fileSystem.toRealPath(path));
     dataChannel.close();
@@ -257,7 +274,6 @@ void FTPSession::doRetr(char* cmd_argv[], int cmd_argc)
         reply(426, "Connection closed; transfer aborted.");
 }
 
-
 void FTPSession::doStor(char* cmd_argv[], int cmd_argc)
 {
     if (!checkLogin())
@@ -268,6 +284,7 @@ void FTPSession::doStor(char* cmd_argv[], int cmd_argc)
         reply(501, "Syntax error in parameters or arguments.");
         return;
     }
+    // 1. Kiem tra duong dan dich: khong duoc la thu muc, thu muc chua phai ton tai
     string path;
     if (!fileSystem.resolvePath(info->currentDir, arg, path) || path == "/" || fileSystem.isDirectory(path))
     {
@@ -284,6 +301,7 @@ void FTPSession::doStor(char* cmd_argv[], int cmd_argc)
         reply(550, "Directory not found");
         return;
     }
+    // 2. Cho Client ket noi vao cong Passive
     if (!dataChannel.isPassiveOpen())
     {
         reply(425, "Can't open data connection. Use PASV first.");
@@ -295,6 +313,7 @@ void FTPSession::doStor(char* cmd_argv[], int cmd_argc)
         reply(425, "Can't open data connection.");
         return;
     }
+    // 3. Nhan tep roi dong kenh du lieu
     reply(150, "Opening data channel for file upload to server of " + quotePath(path));
     int result = dataChannel.receiveFile(fileSystem.toRealPath(path));
     dataChannel.close();
@@ -306,6 +325,7 @@ void FTPSession::doStor(char* cmd_argv[], int cmd_argc)
         reply(426, "Connection closed; transfer aborted.");
 }
 
+// ---------------- Doi ten ----------------
 
 void FTPSession::doRnfr(char* cmd_argv[], int cmd_argc)
 {
@@ -324,7 +344,7 @@ void FTPSession::doRnfr(char* cmd_argv[], int cmd_argc)
         reply(550, "file/directory not found");
         return;
     }
-    info->renameFrom = path;
+    info->renameFrom = path; // nho lai, doi lenh RNTO
     reply(350, "File exists, ready for destination name.");
 }
 
@@ -359,6 +379,7 @@ void FTPSession::doRnto(char* cmd_argv[], int cmd_argc)
     reply(250, "file renamed successfully");
 }
 
+// ---------------- Lenh khac ----------------
 
 void FTPSession::doQuit(char* cmd_argv[], int cmd_argc)
 {
@@ -376,12 +397,12 @@ void FTPSession::doSyst(char* cmd_argv[], int cmd_argc)
     reply(215, "UNIX emulated by Nhom 5 FTP Server");
 }
 
+// Phan hoi nhieu dong: dong dau "211-", dong cuoi "211 "
 void FTPSession::doFeat(char* cmd_argv[], int cmd_argc)
 {
-    response = "211-Features:\r\n UTF8\r\n211 End\r\n";
-    slave->send(response);
-    if (onReply)
-        onReply(response);
+    sendLine("211-Features:");
+    sendLine(" UTF8");
+    sendLine("211 End");
 }
 
 void FTPSession::doOpts(char* cmd_argv[], int cmd_argc)

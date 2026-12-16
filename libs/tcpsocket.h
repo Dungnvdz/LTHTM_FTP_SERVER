@@ -36,6 +36,10 @@ public:
     int recv(char *buffer, int bufferLen, unsigned short timeout = 0);
     int recvLine(char* buffer, int bufferLen, unsigned short timeout = 0);
     void shutdown(int& type);
+    /**
+     *   Tat thuat toan Nagle (TCP_NODELAY): goi nho duoc gui ngay
+     */
+    void setNoDelay();
 
     /**
      *   Get the remote address.
