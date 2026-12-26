@@ -140,3 +140,19 @@ void DataChannel::abort()
         dataSocket->shutdown(how);
     }
 }
+
+int DataChannel::sendText(const string& text)
+{
+    try
+    {
+        if (!text.empty())
+            dataSocket->send(text);
+    }
+    catch (SocketException&)
+    {
+        return TRANSFER_ABORTED;
+    }
+    if (aborted)
+        return TRANSFER_ABORTED;
+    return TRANSFER_OK;
+}

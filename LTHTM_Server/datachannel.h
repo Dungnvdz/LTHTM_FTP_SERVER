@@ -19,7 +19,7 @@ private:
     std::mutex mtx;
     std::atomic<bool> aborted{false};
 
-    static const int BLOCK_SIZE = 8192;
+    static const int BLOCK_SIZE = 65536;
 public:
     DataChannel() = default;
     ~DataChannel();
@@ -31,6 +31,7 @@ public:
     bool acceptConnection(int timeoutSec, const std::string& expectedIp);
     int sendFile(const std::filesystem::path& path);
     int receiveFile(const std::filesystem::path& path);
+    int sendText(const std::string& text);
     void close();
     void abort();
 };

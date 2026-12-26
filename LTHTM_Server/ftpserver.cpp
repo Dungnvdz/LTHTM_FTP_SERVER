@@ -8,6 +8,7 @@
 
 const char FTP_CONF_FILE_NAME[] = "ftp.conf";
 const char FTP_ACC_FILE_NAME[] = "ftpaccount.conf";
+const char FTP_DEFAULT_LOG_FILE[] = "ftp.log";
 
 const int FTP_CMD_BUF_LEN = 1024;
 
@@ -50,6 +51,8 @@ void FTPServer::loadServerConfig(const string& confFileName)
     port = 21;
     connTimeout = 0;
     logging = false;
+    logFileName = "";
+    logFile.close();
     unsigned short pasvMin = 50000, pasvMax = 50100;
     getServerConfig()->setRootDir("ftproot");
     getServerConfig()->setConnTimeout(0);
@@ -87,15 +90,20 @@ void FTPServer::loadServerConfig(const string& confFileName)
             logging = (val == "yes");
         }
         else if (key == "logfile")
-        {
-            logFile.close();
-            logFile.open(val, ios::app);
             logFileName = val;
-        }
     }
     if (pasvMin > pasvMax)
         throw ServerConfigException("ftp.conf: pasv-min phai nho hon hoac bang pasv-max");
     getServerConfig()->setPasvRange(pasvMin, pasvMax);
+
+    if (logging)
+    {
+        if (logFileName.empty())
+            logFileName = FTP_DEFAULT_LOG_FILE;
+        logFile.open(logFileName, ios::app);
+        if (!logFile.is_open())
+            throw ServerConfigException("ftp.conf: khong mo duoc tep log " + logFileName);
+    }
 }
 
 long FTPServer::parseNumber(const string& key, const string& val, long minVal, long maxVal)
@@ -159,14 +167,14 @@ void FTPServer::initCmd()
     addCmd(FTP_SYST, FUNC_CAST(&FTPSession::doSyst));
     addCmd(FTP_FEAT, FUNC_CAST(&FTPSession::doFeat));
     addCmd(FTP_OPTS, FUNC_CAST(&FTPSession::doOpts));
+    addCmd(FTP_LIST, FUNC_CAST(&FTPSession::doList));
 }
 
 int FTPServer::readCmd(TcpSocket* slave, char* buffer, int buflen)
 {
-    int n;
     try
     {
-        n = slave->recvLine(buffer, buflen - 1, connTimeout);
+        int n = slave->recvLine(buffer, buflen - 1, connTimeout);
         if (n == -2)
             return READ_TIMEOUT;
         if (n <= 0)
@@ -179,28 +187,16 @@ int FTPServer::readCmd(TcpSocket* slave, char* buffer, int buflen)
             }
             return c == '\n' ? READ_TOO_LONG : READ_CLOSED;
         }
+        n--;
+        if (n > 0 && buffer[n - 1] == '\r')
+            n--;
+        buffer[n] = 0;
+        return n;
     }
     catch (SocketException&)
     {
         return READ_CLOSED;
     }
-
-    int len = 0;
-    for (int i = 0; i < n; i++)
-    {
-        unsigned char c = (unsigned char)buffer[i];
-        if (c == 0xFF)
-            i += 2;
-        else if (c == 0x08 || c == 0x7F)
-        {
-            if (len > 0)
-                len--;
-        }
-        else if (c >= 0x20)
-            buffer[len++] = (char)c;
-    }
-    buffer[len] = 0;
-    return len;
 }
 
 unsigned short FTPServer::parseCmd(char* sCmdBuf, int len, char* cmd_argv[], int& cmd_argc)
@@ -257,14 +253,18 @@ void FTPServer::startNewSession(TcpSocket* slave)
     }
 
     ostringstream log;
-    log << "--- Session start ---\n";
-    log << "Remote IP: " << remote << "\n";
-    log << "Time: " << currentTime() << "\n";
+    if (logging)
+    {
+        log << "--- Session start ---\n";
+        log << "Remote IP: " << remote << "\n";
+        log << "Time: " << currentTime() << "\n";
+    }
     printTrace(id, remote, "*** Ket noi moi");
     try
     {
         session->sendGreeting();
-        log << "Server: " << session->getResponse();
+        if (logging)
+            log << "Server: " << session->getResponse();
 
         char cmdBuffer[FTP_CMD_BUF_LEN];
         char* cmdArgv[SERVER_CMD_ARG_NUM];
@@ -278,14 +278,16 @@ void FTPServer::startNewSession(TcpSocket* slave)
             {
                 session->beginCommand("");
                 session->reply(421, "Login time exceeded. Closing control connection.");
-                log << "Server: " << session->getResponse();
+                if (logging)
+                    log << "Server: " << session->getResponse();
                 break;
             }
             if (len == READ_TOO_LONG)
             {
                 session->beginCommand("");
                 session->reply(500, "Command line too long.");
-                log << "Client: (dong lenh qua dai)\nServer: " << session->getResponse();
+                if (logging)
+                    log << "Client: (dong lenh qua dai)\nServer: " << session->getResponse();
                 continue;
             }
 
@@ -293,12 +295,14 @@ void FTPServer::startNewSession(TcpSocket* slave)
             if (_strnicmp(cmdBuffer, "PASS ", 5) == 0)
                 shown = "PASS ****";
             printTrace(id, remote, "C: " + shown);
-            log << "Client: " << shown << "\n";
+            if (logging)
+                log << "Client: " << shown << "\n";
 
             unsigned short cmdId = parseCmd(cmdBuffer, len, cmdArgv, cmdArgc);
             session->beginCommand(cmdArgc > 0 ? cmdArgv[0] : "");
             doCmd(session, (uint8_t)cmdId, cmdArgv, cmdArgc);
-            log << "Server: " << session->getResponse();
+            if (logging)
+                log << "Server: " << session->getResponse();
         }
     }
     catch (SocketException& e)

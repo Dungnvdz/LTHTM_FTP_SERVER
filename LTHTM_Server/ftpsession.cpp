@@ -9,8 +9,9 @@ static std::mutex consoleMutex;
 
 void printTrace(int sessionId, const string& remote, const string& text)
 {
+    string line = "[#" + to_string(sessionId) + " " + remote + "] " + text + "\n";
     std::lock_guard<std::mutex> lock(consoleMutex);
-    cout << "[#" << sessionId << " " << remote << "] " << text << endl;
+    cout << line;
 }
 
 static string quotePath(const string& path)
@@ -384,4 +385,38 @@ void FTPSession::doOpts(char* cmd_argv[], int cmd_argc)
 void FTPSession::doUnknown(char* cmd_argv[], int cmd_argc)
 {
     reply(500, "Syntax error, command unrecognized.");
+}
+
+void FTPSession::doList(char* cmd_argv[], int cmd_argc)
+{
+    if (!checkLogin())
+        return;
+    string arg = getArg(cmd_argv, cmd_argc);
+    if (!arg.empty() && arg[0] == '-')
+        arg = "";
+    string path, text;
+    if (!fileSystem.resolvePath(info->currentDir, arg, path) || !fileSystem.listDirectory(path, text))
+    {
+        dataChannel.close();
+        reply(550, "Directory not found");
+        return;
+    }
+    if (!dataChannel.isPassiveOpen())
+    {
+        reply(425, "Can't open data connection. Use PASV first.");
+        return;
+    }
+    if (!dataChannel.acceptConnection(DATA_CONNECT_TIMEOUT, slave->getRemoteAddress()))
+    {
+        dataChannel.close();
+        reply(425, "Can't open data connection.");
+        return;
+    }
+    reply(150, "Opening data channel for directory listing of " + quotePath(path));
+    int result = dataChannel.sendText(text);
+    dataChannel.close();
+    if (result == TRANSFER_OK)
+        reply(226, "Successfully transferred " + quotePath(path));
+    else
+        reply(426, "Connection closed; transfer aborted.");
 }
