@@ -1,4 +1,7 @@
 #include <vector>
+#include <sstream>
+#include <chrono>
+#include <ctime>
 #include "ftpfilesystem.h"
 
 using namespace std;
@@ -11,10 +14,7 @@ static fs::path utf8ToPath(const string& s)
 
 FileSystem::FileSystem(const fs::path& rootDir)
 {
-    error_code ec;
-    root = fs::weakly_canonical(fs::absolute(rootDir, ec), ec);
-    if (ec)
-        root = fs::absolute(rootDir);
+    root = rootDir;
 }
 
 bool FileSystem::resolvePath(const string& currentDir, const string& arg, string& result) const
@@ -24,67 +24,42 @@ bool FileSystem::resolvePath(const string& currentDir, const string& arg, string
         full = arg;
     else
         full = currentDir + "/" + arg;
+    for (char& c : full)
+    {
+        if (c == '\\')
+            c = '/';
+    }
 
     vector<string> parts;
+    stringstream ss(full);
     string item;
-    for (size_t i = 0; i <= full.size(); i++)
+    while (getline(ss, item, '/'))
     {
-        if (i == full.size() || full[i] == '/' || full[i] == '\\')
+        if (item.empty() || item == ".")
+            continue;
+        if (item == "..")
         {
-            if (item.empty() || item == ".")
-            {
-            }
-            else if (item == "..")
-            {
-                if (parts.empty())
-                    return false;
-                parts.pop_back();
-            }
-            else
-            {
-                for (unsigned char c : item)
-                {
-                    if (c == ':' || c < 0x20)
-                        return false;
-                }
-                parts.push_back(item);
-            }
-            item.clear();
+            if (parts.empty())
+                return false;
+            parts.pop_back();
+            continue;
         }
-        else
-        {
-            item += full[i];
-        }
+        if (item.find(':') != string::npos)
+            return false;
+        parts.push_back(item);
     }
 
-    result = "/";
-    for (size_t i = 0; i < parts.size(); i++)
-    {
-        if (i > 0)
-            result += "/";
-        result += parts[i];
-    }
+    result = "";
+    for (const string& p : parts)
+        result += "/" + p;
+    if (result.empty())
+        result = "/";
     return true;
 }
 
 fs::path FileSystem::toRealPath(const string& virtualPath) const
 {
-    fs::path p = root;
-    string item;
-    for (size_t i = 0; i <= virtualPath.size(); i++)
-    {
-        if (i == virtualPath.size() || virtualPath[i] == '/')
-        {
-            if (!item.empty())
-                p /= utf8ToPath(item);
-            item.clear();
-        }
-        else
-        {
-            item += virtualPath[i];
-        }
-    }
-    return p;
+    return root / utf8ToPath(virtualPath.substr(1));
 }
 
 bool FileSystem::exists(const string& virtualPath) const
@@ -107,13 +82,37 @@ bool FileSystem::isFile(const string& virtualPath) const
 
 bool FileSystem::rename(const string& fromVirtual, const string& toVirtual) const
 {
-    if (fromVirtual == "/" || toVirtual == "/")
+    if (fromVirtual == "/" || toVirtual == "/" || exists(toVirtual))
         return false;
-    fs::path from = toRealPath(fromVirtual);
-    fs::path to = toRealPath(toVirtual);
     error_code ec;
-    if (!fs::exists(from, ec) || fs::exists(to, ec))
-        return false;
-    fs::rename(from, to, ec);
+    fs::rename(toRealPath(fromVirtual), toRealPath(toVirtual), ec);
     return !ec;
+}
+
+bool FileSystem::listDirectory(const string& virtualPath, string& result) const
+{
+    error_code ec;
+    fs::directory_iterator it(toRealPath(virtualPath), ec);
+    if (ec)
+        return false;
+    result = "";
+    for (const fs::directory_entry& e : it)
+    {
+        bool isDir = e.is_directory(ec);
+        uintmax_t size = isDir ? 0 : e.file_size(ec);
+        if (ec)
+            size = 0;
+        fs::file_time_type ft = e.last_write_time(ec);
+        time_t t = 0;
+        if (!ec)
+            t = chrono::system_clock::to_time_t(chrono::clock_cast<chrono::system_clock>(ft));
+        tm lt;
+        localtime_s(&lt, &t);
+        char date[32];
+        strftime(date, sizeof(date), "%b %d %H:%M", &lt);
+        u8string u8 = e.path().filename().u8string();
+        string name(u8.begin(), u8.end());
+        result += string(isDir ? "drwxr-xr-x" : "-rw-r--r--") + " 1 ftp ftp " + to_string(size) + " " + date + " " + name + "\r\n";
+    }
+    return true;
 }

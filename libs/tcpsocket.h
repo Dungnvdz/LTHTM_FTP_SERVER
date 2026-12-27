@@ -36,6 +36,7 @@ public:
     int recv(char *buffer, int bufferLen, unsigned short timeout = 0);
     int recvLine(char* buffer, int bufferLen, unsigned short timeout = 0);
     void shutdown(int& type);
+    void setNoDelay();
 
     /**
      *   Get the remote address.

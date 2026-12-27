@@ -4,7 +4,6 @@
 #include <mutex>
 #include <condition_variable>
 #include <set>
-#include <atomic>
 #include <fstream>
 #include "tcpserver.h"
 #include "ftpsession.h"
@@ -14,14 +13,12 @@ class FTPServer : public TCPServer
 {
 private:
     unsigned short connTimeout = 0;
-    std::mutex* logMutex = NULL;
-    std::fstream* logFile = NULL;
+    std::ofstream logFile;
+    std::mutex logMutex;
     std::set<FTPSession*> sessions;
     std::mutex sessionMutex;
     std::condition_variable sessionCv;
-    std::atomic<int> nextSessionId{1};
-    std::mutex consoleMutex;
-    void printTrace(int sessionId, const string& remote, const string& text, const string& prefix = "");
+    int nextSessionId = 1;
 public:
     FTPServer(unsigned short port = 21);
     ~FTPServer();

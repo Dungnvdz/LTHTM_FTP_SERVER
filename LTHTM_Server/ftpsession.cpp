@@ -1,25 +1,30 @@
 #include <cstring>
+#include <iostream>
+#include <mutex>
 #include "ftpsession.h"
 
 const int DATA_CONNECT_TIMEOUT = 10;
 
-static string quotePath(const string& path)
+static std::mutex consoleMutex;
+
+void printTrace(int sessionId, const string& remote, const string& text)
 {
-    string r = "\"";
-    for (char c : path)
-    {
-        r += c;
-        if (c == '"')
-            r += '"';
-    }
-    return r + "\"";
+    string line = "[#" + to_string(sessionId) + " " + remote + "] " + text + "\n";
+    std::lock_guard<std::mutex> lock(consoleMutex);
+    cout << line;
 }
 
-FTPSession::FTPSession(TcpSocket* slave, ServerConfig* conf)
+static string quotePath(const string& path)
+{
+    return "\"" + path + "\"";
+}
+
+FTPSession::FTPSession(TcpSocket* slave, ServerConfig* conf, int id, const string& remote)
     : Session(slave, conf), fileSystem(((FTPServerConfig*)conf)->getRootDir())
 {
     this->info = new FTPSessionInfo();
-    this->quitSession = false;
+    this->id = id;
+    this->remote = remote;
     reset();
 }
 
@@ -38,19 +43,22 @@ void FTPSession::reset()
     info->transferType = 'A';
 }
 
+void FTPSession::sendLine(const string& line)
+{
+    response += line + "\n";
+    slave->send(line + "\r\n");
+    printTrace(id, remote, "S: " + line);
+}
+
 void FTPSession::reply(int code, const string& text)
 {
-    string line = to_string(code) + " " + text + "\r\n";
-    response += line;
-    slave->send(line);
-    if (onReply)
-        onReply(line);
+    sendLine(to_string(code) + " " + text);
 }
 
 void FTPSession::sendGreeting()
 {
     response.clear();
-    reply(220, "FTP Server Nhom 5 san sang phuc vu");
+    reply(220, "Server san sang");
 }
 
 void FTPSession::beginCommand(const char* cmdName)
@@ -66,6 +74,7 @@ void FTPSession::close()
     dataChannel.abort();
     int how = SHUTDOWN_BOTH;
     slave->shutdown(how);
+    slave->close();
 }
 
 bool FTPSession::checkLogin()
@@ -80,9 +89,10 @@ bool FTPSession::checkLogin()
 
 string FTPSession::getArg(char* cmd_argv[], int cmd_argc)
 {
-    return cmd_argc >= 2 ? string(cmd_argv[1]) : string();
+    if (cmd_argc >= 2)
+        return cmd_argv[1];
+    return "";
 }
-
 
 void FTPSession::doUser(char* cmd_argv[], int cmd_argc)
 {
@@ -125,7 +135,6 @@ void FTPSession::doPass(char* cmd_argv[], int cmd_argc)
     }
 }
 
-
 void FTPSession::doPwd(char* cmd_argv[], int cmd_argc)
 {
     if (!checkLogin())
@@ -165,7 +174,6 @@ void FTPSession::doCdup(char* cmd_argv[], int cmd_argc)
     doCwd(argv, 2);
 }
 
-
 void FTPSession::doPasv(char* cmd_argv[], int cmd_argc)
 {
     if (!checkLogin())
@@ -176,17 +184,7 @@ void FTPSession::doPasv(char* cmd_argv[], int cmd_argc)
         reply(425, "Can't open data connection.");
         return;
     }
-    string ip;
-    try
-    {
-        ip = slave->getLocalAddress();
-    }
-    catch (SocketException&)
-    {
-        dataChannel.close();
-        reply(425, "Can't open data connection.");
-        return;
-    }
+    string ip = slave->getLocalAddress();
     for (char& c : ip)
     {
         if (c == '.')
@@ -205,18 +203,14 @@ void FTPSession::doType(char* cmd_argv[], int cmd_argc)
         reply(501, "Syntax error in parameters or arguments.");
         return;
     }
-    if (t == "I" || t == "L 8")
-        info->transferType = 'I';
-    else if (t == "A" || t == "A N")
-        info->transferType = 'A';
-    else
+    if (t != "A" && t != "I")
     {
         reply(504, "Command not implemented for that parameter.");
         return;
     }
-    reply(200, string("Type set to ") + info->transferType);
+    info->transferType = t[0];
+    reply(200, "Type set to " + t);
 }
-
 
 void FTPSession::doRetr(char* cmd_argv[], int cmd_argc)
 {
@@ -256,7 +250,6 @@ void FTPSession::doRetr(char* cmd_argv[], int cmd_argc)
     else
         reply(426, "Connection closed; transfer aborted.");
 }
-
 
 void FTPSession::doStor(char* cmd_argv[], int cmd_argc)
 {
@@ -305,7 +298,6 @@ void FTPSession::doStor(char* cmd_argv[], int cmd_argc)
     else
         reply(426, "Connection closed; transfer aborted.");
 }
-
 
 void FTPSession::doRnfr(char* cmd_argv[], int cmd_argc)
 {
@@ -359,7 +351,6 @@ void FTPSession::doRnto(char* cmd_argv[], int cmd_argc)
     reply(250, "file renamed successfully");
 }
 
-
 void FTPSession::doQuit(char* cmd_argv[], int cmd_argc)
 {
     reply(221, "Goodbye");
@@ -378,10 +369,9 @@ void FTPSession::doSyst(char* cmd_argv[], int cmd_argc)
 
 void FTPSession::doFeat(char* cmd_argv[], int cmd_argc)
 {
-    response = "211-Features:\r\n UTF8\r\n211 End\r\n";
-    slave->send(response);
-    if (onReply)
-        onReply(response);
+    sendLine("211-Features:");
+    sendLine(" UTF8");
+    sendLine("211 End");
 }
 
 void FTPSession::doOpts(char* cmd_argv[], int cmd_argc)
@@ -395,4 +385,38 @@ void FTPSession::doOpts(char* cmd_argv[], int cmd_argc)
 void FTPSession::doUnknown(char* cmd_argv[], int cmd_argc)
 {
     reply(500, "Syntax error, command unrecognized.");
+}
+
+void FTPSession::doList(char* cmd_argv[], int cmd_argc)
+{
+    if (!checkLogin())
+        return;
+    string arg = getArg(cmd_argv, cmd_argc);
+    if (!arg.empty() && arg[0] == '-')
+        arg = "";
+    string path, text;
+    if (!fileSystem.resolvePath(info->currentDir, arg, path) || !fileSystem.listDirectory(path, text))
+    {
+        dataChannel.close();
+        reply(550, "Directory not found");
+        return;
+    }
+    if (!dataChannel.isPassiveOpen())
+    {
+        reply(425, "Can't open data connection. Use PASV first.");
+        return;
+    }
+    if (!dataChannel.acceptConnection(DATA_CONNECT_TIMEOUT, slave->getRemoteAddress()))
+    {
+        dataChannel.close();
+        reply(425, "Can't open data connection.");
+        return;
+    }
+    reply(150, "Opening data channel for directory listing of " + quotePath(path));
+    int result = dataChannel.sendText(text);
+    dataChannel.close();
+    if (result == TRANSFER_OK)
+        reply(226, "Successfully transferred " + quotePath(path));
+    else
+        reply(426, "Connection closed; transfer aborted.");
 }

@@ -8,10 +8,10 @@
 
 const char FTP_CONF_FILE_NAME[] = "ftp.conf";
 const char FTP_ACC_FILE_NAME[] = "ftpaccount.conf";
-
-const char FTP_DELIMITER = ' ';
+const char FTP_DEFAULT_LOG_FILE[] = "ftp.log";
 
 const int FTP_CMD_BUF_LEN = 1024;
+
 const int READ_CLOSED = -1;
 const int READ_TIMEOUT = -2;
 const int READ_TOO_LONG = -3;
@@ -29,25 +29,7 @@ FTPServer::~FTPServer()
         stop();
         cout << "FTP Server stopped!\n";
     }
-    if (logMutex)
-        delete logMutex;
-    if (logFile)
-    {
-        logFile->close();
-        delete logFile;
-    }
     delete conf;
-}
-
-static string forLog(const string& s)
-{
-    string r;
-    for (char c : s)
-    {
-        if (c != '\r')
-            r += c;
-    }
-    return r;
 }
 
 static string currentTime()
@@ -62,14 +44,15 @@ static string currentTime()
 
 void FTPServer::loadServerConfig(const string& confFileName)
 {
-    ifstream f(confFileName, ios::in);
+    ifstream f(confFileName);
     if (!f.good())
-    {
         throw ServerConfigException("can not open FTP configure file\n");
-    }
+
     port = 21;
     connTimeout = 0;
     logging = false;
+    logFileName = "";
+    logFile.close();
     unsigned short pasvMin = 50000, pasvMax = 50100;
     getServerConfig()->setRootDir("ftproot");
     getServerConfig()->setConnTimeout(0);
@@ -81,60 +64,46 @@ void FTPServer::loadServerConfig(const string& confFileName)
     {
         if (str[0] == '#')
             continue;
-        if (readAttribute(str, &name, &value, "="))
+        if (!readAttribute(str, &name, &value, "="))
+            continue;
+        string key = trim(name);
+        string val = trim(value);
+        if (key == "port")
+            port = (unsigned short)parseNumber(key, val, 1, 65535);
+        else if (key == "pasv-min")
+            pasvMin = (unsigned short)parseNumber(key, val, 1, 65535);
+        else if (key == "pasv-max")
+            pasvMax = (unsigned short)parseNumber(key, val, 1, 65535);
+        else if (key == "root")
+            getServerConfig()->setRootDir(val);
+        else if (key == "conn-timeout")
         {
-            string key = trim(name);
-            string val = trim(value);
-            if (key == "port")
-            {
-                port = (unsigned short)parseNumber(key, val, 1, 65535);
-            }
-            else if (key == "pasv-min")
-            {
-                pasvMin = (unsigned short)parseNumber(key, val, 1, 65535);
-            }
-            else if (key == "pasv-max")
-            {
-                pasvMax = (unsigned short)parseNumber(key, val, 1, 65535);
-            }
-            else if (key == "root")
-            {
-                getServerConfig()->setRootDir(val);
-            }
-            else if (key == "conn-timeout")
-            {
-                connTimeout = (unsigned short)parseNumber(key, val, 0, 65535);
-                getServerConfig()->setConnTimeout(connTimeout);
-            }
-            else if (key == "max-sessions")
-            {
-                getServerConfig()->setMaxSessions((unsigned int)parseNumber(key, val, 1, 10000));
-            }
-            else if (key == "logging")
-            {
-                if (val != "yes" && val != "no")
-                    throw ServerConfigException("ftp.conf: logging phai la yes hoac no");
-                logging = (val == "yes");
-            }
-            else if (key == "logfile")
-            {
-                if (!logMutex)
-                    logMutex = new std::mutex();
-                std::lock_guard<std::mutex> lock(*logMutex);
-                if (logFile)
-                {
-                    logFile->close();
-                    delete logFile;
-                }
-                logFile = new std::fstream(val, ios::out | ios::app);
-                logFileName = val;
-            }
+            connTimeout = (unsigned short)parseNumber(key, val, 0, 65535);
+            getServerConfig()->setConnTimeout(connTimeout);
         }
+        else if (key == "max-sessions")
+            getServerConfig()->setMaxSessions((unsigned int)parseNumber(key, val, 1, 10000));
+        else if (key == "logging")
+        {
+            if (val != "yes" && val != "no")
+                throw ServerConfigException("ftp.conf: logging phai la yes hoac no");
+            logging = (val == "yes");
+        }
+        else if (key == "logfile")
+            logFileName = val;
     }
-    f.close();
     if (pasvMin > pasvMax)
         throw ServerConfigException("ftp.conf: pasv-min phai nho hon hoac bang pasv-max");
     getServerConfig()->setPasvRange(pasvMin, pasvMax);
+
+    if (logging)
+    {
+        if (logFileName.empty())
+            logFileName = FTP_DEFAULT_LOG_FILE;
+        logFile.open(logFileName, ios::app);
+        if (!logFile.is_open())
+            throw ServerConfigException("ftp.conf: khong mo duoc tep log " + logFileName);
+    }
 }
 
 long FTPServer::parseNumber(const string& key, const string& val, long minVal, long maxVal)
@@ -160,9 +129,8 @@ void FTPServer::configServer()
     }
     std::error_code ec;
     std::filesystem::path root = std::filesystem::absolute(getServerConfig()->getRootDir(), ec);
-    if (!ec && !std::filesystem::exists(root, ec))
-        std::filesystem::create_directories(root, ec);
-    if (ec || !std::filesystem::is_directory(root, ec))
+    std::filesystem::create_directories(root, ec);
+    if (!std::filesystem::is_directory(root, ec))
         throw SocketException("Loi cau hinh: khong tao duoc thu muc goc " + getServerConfig()->getRootDir());
     getServerConfig()->setRootDir(root.string());
 }
@@ -175,16 +143,8 @@ void FTPServer::cleanServer()
             s->close();
         sessionCv.wait_for(lock, std::chrono::seconds(10), [this] { return sessions.empty(); });
     }
-    if (logMutex)
-    {
-        std::lock_guard<std::mutex> lock(*logMutex);
-        if (logFile)
-        {
-            logFile->close();
-            delete logFile;
-            logFile = NULL;
-        }
-    }
+    std::lock_guard<std::mutex> lock(logMutex);
+    logFile.close();
 }
 
 void FTPServer::initCmd()
@@ -207,63 +167,31 @@ void FTPServer::initCmd()
     addCmd(FTP_SYST, FUNC_CAST(&FTPSession::doSyst));
     addCmd(FTP_FEAT, FUNC_CAST(&FTPSession::doFeat));
     addCmd(FTP_OPTS, FUNC_CAST(&FTPSession::doOpts));
+    addCmd(FTP_LIST, FUNC_CAST(&FTPSession::doList));
 }
 
 int FTPServer::readCmd(TcpSocket* slave, char* buffer, int buflen)
 {
     try
     {
-        buffer[0] = 0;
-        int byteRead = slave->recvLine(buffer, buflen - 1, connTimeout);
-        if (byteRead == -2)
+        int n = slave->recvLine(buffer, buflen - 1, connTimeout);
+        if (n == -2)
             return READ_TIMEOUT;
-        if (byteRead <= 0)
+        if (n <= 0)
             return READ_CLOSED;
-        if (buffer[byteRead - 1] != '\n')
+        if (buffer[n - 1] != '\n')
         {
             char c = 0;
-            int n;
-            do
+            while (slave->recv(&c, 1) > 0 && c != '\n')
             {
-                n = slave->recv(&c, 1);
-            } while (n > 0 && c != '\n');
-            buffer[0] = 0;
-            return n > 0 ? READ_TOO_LONG : READ_CLOSED;
-        }
-        int out = 0;
-        for (int i = 0; i < byteRead; i++)
-        {
-            unsigned char c = (unsigned char)buffer[i];
-            if (c == 0xFF && i + 1 < byteRead)
-            {
-                unsigned char op = (unsigned char)buffer[i + 1];
-                if (op == 0xFF)
-                {
-                    buffer[out++] = (char)0xFF;
-                    i++;
-                }
-                else if (op >= 0xFB && op <= 0xFE)
-                    i += 2;
-                else if (op == 0xFA)
-                {
-                    i += 2;
-                    while (i + 1 < byteRead && !((unsigned char)buffer[i] == 0xFF && (unsigned char)buffer[i + 1] == 0xF0))
-                        i++;
-                    i++;
-                }
-                else
-                    i++;
             }
-            else if (c == 0x08 || c == 0x7F)
-            {
-                if (out > 0)
-                    out--;
-            }
-            else if (c >= 0x20 || c == '\t')
-                buffer[out++] = (char)c;
+            return c == '\n' ? READ_TOO_LONG : READ_CLOSED;
         }
-        buffer[out] = 0;
-        return out;
+        n--;
+        if (n > 0 && buffer[n - 1] == '\r')
+            n--;
+        buffer[n] = 0;
+        return n;
     }
     catch (SocketException&)
     {
@@ -277,13 +205,13 @@ unsigned short FTPServer::parseCmd(char* sCmdBuf, int len, char* cmd_argv[], int
     if (len <= 0)
         return SERVER_CMD_UNKNOWN;
     cmd_argv[cmd_argc++] = sCmdBuf;
-    char* sp = strchr(sCmdBuf, FTP_DELIMITER);
+    char* sp = strchr(sCmdBuf, ' ');
     if (sp != NULL)
     {
         *sp = 0;
         cmd_argv[cmd_argc++] = sp + 1;
     }
-    for (int i = 0; i < this->numCmd; i++)
+    for (int i = 0; i < numCmd; i++)
     {
         if (_stricmp(cmd_argv[0], cmdNameList[i].c_str()) == 0)
             return i;
@@ -293,7 +221,18 @@ unsigned short FTPServer::parseCmd(char* sCmdBuf, int len, char* cmd_argv[], int
 
 void FTPServer::startNewSession(TcpSocket* slave)
 {
+    string remote = "?";
+    try
+    {
+        remote = slave->getRemoteAddress() + ":" + to_string(slave->getRemotePort());
+        slave->setNoDelay();
+    }
+    catch (SocketException&)
+    {
+    }
+
     FTPSession* session;
+    int id;
     {
         std::lock_guard<std::mutex> lock(sessionMutex);
         if (sessions.size() >= getServerConfig()->getMaxSessions())
@@ -308,92 +247,75 @@ void FTPServer::startNewSession(TcpSocket* slave)
             delete slave;
             return;
         }
-        session = new FTPSession(slave, conf);
+        id = nextSessionId++;
+        session = new FTPSession(slave, conf, id, remote);
         sessions.insert(session);
     }
 
-    char cmdBuffer[FTP_CMD_BUF_LEN];
-    int cmdLen;
-    char* cmdArgv[SERVER_CMD_ARG_NUM];
-    int cmdArgc;
-    unsigned short cmdId;
     ostringstream log;
-    int sessionId = nextSessionId++;
-    string remote = "?";
+    if (logging)
+    {
+        log << "--- Session start ---\n";
+        log << "Remote IP: " << remote << "\n";
+        log << "Time: " << currentTime() << "\n";
+    }
+    printTrace(id, remote, "*** Ket noi moi");
     try
     {
-        remote = slave->getRemoteAddress() + ":" + to_string(slave->getRemotePort());
-    }
-    catch (SocketException&)
-    {
-    }
-    printTrace(sessionId, remote, "*** Ket noi moi");
-    session->onReply = [this, sessionId, &remote](const string& line) { printTrace(sessionId, remote, line, "S: "); };
-    try
-    {
-        if (logging)
-        {
-            log << "--- Session start ---\n";
-            log << "Remote IP: " << slave->getRemoteAddress() << endl;
-            log << "Time: " << currentTime() << endl;
-        }
         session->sendGreeting();
         if (logging)
-            log << "Server: " << forLog(session->getResponse());
+            log << "Server: " << session->getResponse();
+
+        char cmdBuffer[FTP_CMD_BUF_LEN];
+        char* cmdArgv[SERVER_CMD_ARG_NUM];
+        int cmdArgc;
         while (!session->isQuit())
         {
-            cmdLen = readCmd(slave, cmdBuffer, FTP_CMD_BUF_LEN);
-            if (cmdLen == READ_CLOSED)
+            int len = readCmd(slave, cmdBuffer, FTP_CMD_BUF_LEN);
+            if (len == READ_CLOSED)
                 break;
-            if (cmdLen == READ_TIMEOUT)
+            if (len == READ_TIMEOUT)
             {
                 session->beginCommand("");
                 session->reply(421, "Login time exceeded. Closing control connection.");
                 if (logging)
-                    log << "Server: " << forLog(session->getResponse());
+                    log << "Server: " << session->getResponse();
                 break;
             }
-            if (cmdLen == READ_TOO_LONG)
+            if (len == READ_TOO_LONG)
             {
                 session->beginCommand("");
                 session->reply(500, "Command line too long.");
                 if (logging)
-                    log << "Client: (dong lenh qua dai)\nServer: " << forLog(session->getResponse());
+                    log << "Client: (dong lenh qua dai)\nServer: " << session->getResponse();
                 continue;
             }
-            string cmdText = (_strnicmp(cmdBuffer, "PASS ", 5) == 0) ? string("PASS ****") : string(cmdBuffer);
-            printTrace(sessionId, remote, cmdText, "C: ");
+
+            string shown = cmdBuffer;
+            if (_strnicmp(cmdBuffer, "PASS ", 5) == 0)
+                shown = "PASS ****";
+            printTrace(id, remote, "C: " + shown);
             if (logging)
-            {
-                log << "Client: " << cmdText << endl;
-            }
-            cmdId = parseCmd(cmdBuffer, cmdLen, cmdArgv, cmdArgc);
+                log << "Client: " << shown << "\n";
+
+            unsigned short cmdId = parseCmd(cmdBuffer, len, cmdArgv, cmdArgc);
             session->beginCommand(cmdArgc > 0 ? cmdArgv[0] : "");
-            if (cmdArgc == 0)
-                session->doUnknown(cmdArgv, cmdArgc);
-            else
-                doCmd(session, (uint8_t)cmdId, cmdArgv, cmdArgc);
+            doCmd(session, (uint8_t)cmdId, cmdArgv, cmdArgc);
             if (logging)
-            {
-                log << "Server: " << forLog(session->getResponse());
-            }
+                log << "Server: " << session->getResponse();
         }
     }
     catch (SocketException& e)
     {
         cerr << e.what() << endl;
     }
-    printTrace(sessionId, remote, "*** Ket thuc phien");
+    printTrace(id, remote, "*** Ket thuc phien");
+
     if (logging)
     {
         log << "--- Session end ---\n";
-        if (logMutex)
-        {
-            logMutex->lock();
-            if (logFile)
-                (*logFile) << log.str() << flush;
-            logMutex->unlock();
-        }
+        std::lock_guard<std::mutex> lock(logMutex);
+        logFile << log.str() << flush;
     }
     {
         std::lock_guard<std::mutex> lock(sessionMutex);
@@ -403,34 +325,12 @@ void FTPServer::startNewSession(TcpSocket* slave)
     delete session;
 }
 
-void FTPServer::printTrace(int sessionId, const string& remote, const string& text, const string& prefix)
-{
-    std::lock_guard<std::mutex> lock(consoleMutex);
-    size_t start = 0;
-    while (start < text.size())
-    {
-        size_t end = text.find('\n', start);
-        string line = text.substr(start, end == string::npos ? string::npos : end - start);
-        if (!line.empty() && line.back() == '\r')
-            line.pop_back();
-        if (!line.empty())
-            cout << "[#" << sessionId << " " << remote << "] " << prefix << line << "\n";
-        if (end == string::npos)
-            break;
-        start = end + 1;
-    }
-    cout << flush;
-}
-
 string FTPServer::getStatus()
 {
-    ostringstream os;
     if (!isRunning())
-    {
-        os << "FTP Server is not running\n";
-        return os.str();
-    }
+        return "FTP Server is not running\n";
     std::lock_guard<std::mutex> lock(sessionMutex);
+    ostringstream os;
     os << "FTP Server is running\n";
     os << "  Port        : " << port << "\n";
     os << "  Passive     : " << getServerConfig()->getPasvMin() << "-" << getServerConfig()->getPasvMax() << "\n";

@@ -10,6 +10,10 @@ using namespace std;
 int main()
 {
     SetConsoleOutputCP(CP_UTF8);
+    HANDLE hIn = GetStdHandle(STD_INPUT_HANDLE);
+    DWORD mode;
+    if (GetConsoleMode(hIn, &mode))
+        SetConsoleMode(hIn, (mode & ~ENABLE_QUICK_EDIT_MODE) | ENABLE_EXTENDED_FLAGS);
     cout << "Hello FTP TCP/IP world!" << endl;
     ServerCLI cli;
     cli.run();
