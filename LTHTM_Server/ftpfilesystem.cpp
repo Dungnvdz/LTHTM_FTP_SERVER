@@ -1,5 +1,7 @@
 #include <vector>
 #include <sstream>
+#include <chrono>
+#include <ctime>
 #include "ftpfilesystem.h"
 
 using namespace std;
@@ -85,4 +87,32 @@ bool FileSystem::rename(const string& fromVirtual, const string& toVirtual) cons
     error_code ec;
     fs::rename(toRealPath(fromVirtual), toRealPath(toVirtual), ec);
     return !ec;
+}
+
+bool FileSystem::listDirectory(const string& virtualPath, string& result) const
+{
+    error_code ec;
+    fs::directory_iterator it(toRealPath(virtualPath), ec);
+    if (ec)
+        return false;
+    result = "";
+    for (const fs::directory_entry& e : it)
+    {
+        bool isDir = e.is_directory(ec);
+        uintmax_t size = isDir ? 0 : e.file_size(ec);
+        if (ec)
+            size = 0;
+        fs::file_time_type ft = e.last_write_time(ec);
+        time_t t = 0;
+        if (!ec)
+            t = chrono::system_clock::to_time_t(chrono::clock_cast<chrono::system_clock>(ft));
+        tm lt;
+        localtime_s(&lt, &t);
+        char date[32];
+        strftime(date, sizeof(date), "%b %d %H:%M", &lt);
+        u8string u8 = e.path().filename().u8string();
+        string name(u8.begin(), u8.end());
+        result += string(isDir ? "drwxr-xr-x" : "-rw-r--r--") + " 1 ftp ftp " + to_string(size) + " " + date + " " + name + "\r\n";
+    }
+    return true;
 }

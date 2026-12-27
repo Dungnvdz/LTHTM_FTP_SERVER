@@ -30,6 +30,7 @@ const char FTP_NOOP[] = "NOOP";
 const char FTP_SYST[] = "SYST";
 const char FTP_FEAT[] = "FEAT";
 const char FTP_OPTS[] = "OPTS";
+const char FTP_LIST[] = "LIST";
 
 void printTrace(int sessionId, const string& remote, const string& text);
 
@@ -81,6 +82,7 @@ public:
     void doSyst(char* cmd_argv[], int cmd_argc);
     void doFeat(char* cmd_argv[], int cmd_argc);
     void doOpts(char* cmd_argv[], int cmd_argc);
+    void doList(char* cmd_argv[], int cmd_argc);
     void doUnknown(char* cmd_argv[], int cmd_argc);
 };
 

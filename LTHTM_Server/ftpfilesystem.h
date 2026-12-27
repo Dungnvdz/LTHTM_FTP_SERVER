@@ -19,6 +19,7 @@ public:
     bool isDirectory(const std::string& virtualPath) const;
     bool isFile(const std::string& virtualPath) const;
     bool rename(const std::string& fromVirtual, const std::string& toVirtual) const;
+    bool listDirectory(const std::string& virtualPath, std::string& result) const;
 };
 
 #endif
