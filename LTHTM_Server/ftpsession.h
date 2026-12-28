@@ -57,6 +57,7 @@ class FTPSession : public Session
     FTPServerConfig* getServerConfig() { return (FTPServerConfig*)conf; }
     bool checkLogin();
     string getArg(char* cmd_argv[], int cmd_argc);
+    void changeDir(const string& arg);
 public:
     FTPSession(TcpSocket* slave, ServerConfig* conf, int id, const string& remote);
     ~FTPSession();

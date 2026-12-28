@@ -10,8 +10,9 @@ static std::mutex consoleMutex;
 void printTrace(int sessionId, const string& remote, const string& text)
 {
     string line = "[#" + to_string(sessionId) + " " + remote + "] " + text + "\n";
-    std::lock_guard<std::mutex> lock(consoleMutex);
+    consoleMutex.lock();
     cout << line;
+    consoleMutex.unlock();
 }
 
 static string quotePath(const string& path)
@@ -20,7 +21,7 @@ static string quotePath(const string& path)
 }
 
 FTPSession::FTPSession(TcpSocket* slave, ServerConfig* conf, int id, const string& remote)
-    : Session(slave, conf), fileSystem(((FTPServerConfig*)conf)->getRootDir())
+    : Session(slave, conf), fileSystem(getServerConfig()->getRootDir())
 {
     this->info = new FTPSessionInfo();
     this->id = id;
@@ -144,9 +145,13 @@ void FTPSession::doPwd(char* cmd_argv[], int cmd_argc)
 
 void FTPSession::doCwd(char* cmd_argv[], int cmd_argc)
 {
+    changeDir(getArg(cmd_argv, cmd_argc));
+}
+
+void FTPSession::changeDir(const string& arg)
+{
     if (!checkLogin())
         return;
-    string arg = getArg(cmd_argv, cmd_argc);
     if (arg.empty())
     {
         reply(501, "Syntax error in parameters or arguments.");
@@ -169,9 +174,7 @@ void FTPSession::doCwd(char* cmd_argv[], int cmd_argc)
 
 void FTPSession::doCdup(char* cmd_argv[], int cmd_argc)
 {
-    char up[] = "..";
-    char* argv[] = {cmd_argv[0], up};
-    doCwd(argv, 2);
+    changeDir("..");
 }
 
 void FTPSession::doPasv(char* cmd_argv[], int cmd_argc)
@@ -185,10 +188,10 @@ void FTPSession::doPasv(char* cmd_argv[], int cmd_argc)
         return;
     }
     string ip = slave->getLocalAddress();
-    for (char& c : ip)
+    for (int i = 0; i < (int)ip.size(); i++)
     {
-        if (c == '.')
-            c = ',';
+        if (ip[i] == '.')
+            ip[i] = ',';
     }
     reply(227, "Entering Passive Mode (" + ip + "," + to_string(port / 256) + "," + to_string(port % 256) + ")");
 }
