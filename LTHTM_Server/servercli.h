@@ -13,6 +13,7 @@ public:
     ~ServerCLI();
 protected:
     virtual void initCmd();
+
 private:
     void doStart(char* cmd_argv[], int cmd_argc);
     void doStop(char* cmd_argv[], int cmd_argc);
