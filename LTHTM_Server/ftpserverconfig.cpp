@@ -62,7 +62,7 @@ void FTPServerConfig::loadAccountsFromFile(const string& fileName)
     {
         if (str[0] == '#')
             continue;
-        if (readAttribute(str, &name, &value, "="))
+        if (readAttribute( str, &name, &value, "="))
         {
             string user = toLower(trim(name));
             if (user.empty())

@@ -16,7 +16,7 @@ ServerCLI::~ServerCLI()
 {
     delete ftp;
 }
-
+ 
 void ServerCLI::initCmd()
 {
     addCmd("start", CLI_CAST(&ServerCLI::doStart));
@@ -35,13 +35,13 @@ void ServerCLI::doStart(char* cmd_argv[], int cmd_argc)
     else
         cout << "FTP Server failed to start" << endl;
 }
-
+ 
 void ServerCLI::doStop(char* cmd_argv[], int cmd_argc)
 {
     ftp->stop();
     cout << "FTP Server stopped" << endl;
 }
-
+ 
 void ServerCLI::doRestart(char* cmd_argv[], int cmd_argc)
 {
     if (ftp->isRunning())

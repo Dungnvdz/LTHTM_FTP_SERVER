@@ -338,3 +338,4 @@ string FTPServer::getStatus()
     os << "  Sessions    : " << sessions.size() << "/" << getServerConfig()->getMaxSessions() << "\n";
     return os.str();
 }
+
