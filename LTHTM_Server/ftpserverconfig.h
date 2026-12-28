@@ -18,6 +18,7 @@ private:
     unsigned short pasvMax = 50100;
     unsigned int maxSessions = 50;
     string rootDir = "ftproot";
+
 public:
     FTPServerConfig();
     ~FTPServerConfig();
