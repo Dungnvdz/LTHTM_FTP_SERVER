@@ -14,8 +14,6 @@ static fs::path utf8ToPath(const string& s)
     return fs::path(u8string(s.begin(), s.end()));
 }
 
-// Ten tep/thu muc hop le tren Windows: khong co ky tu dieu khien hay < > : " | ? *,
-// khong ket thuc bang dau cham hoac dau cach, khong phai ten thiet bi (CON, NUL, COM1...)
 static bool isValidName(const string& name)
 {
     for (unsigned char c : name)

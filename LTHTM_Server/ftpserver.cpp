@@ -33,8 +33,6 @@ FTPServer::~FTPServer()
     delete conf;
 }
 
-// Ghi phan hoi cua Server vao log, moi dong mot tien to "Server: "
-// (RETR, STOR, LIST tra hai dong 150 va 226 trong cung mot lenh)
 static void logServer(ostringstream& log, const string& response)
 {
     size_t pos = 0;
@@ -136,8 +134,6 @@ long FTPServer::parseNumber(const string& key, const string& val, long minVal, l
 
 void FTPServer::configServer()
 {
-    // Neu lan start truoc that bai o bind(), socket cu van mo va khong bind lai duoc.
-    // Dong no de setListen() tao socket moi.
     master.close();
     try
     {
@@ -192,36 +188,31 @@ void FTPServer::initCmd()
     addCmd(FTP_LIST, FUNC_CAST(&FTPSession::doList));
 }
 
-// Bo chuoi dieu khien telnet (0xFF ...) va thuc hien phim xoa (Backspace 0x08, DEL 0x7F)
-// cho Client go tay bang telnet. Tra ve do dai dong sau khi xu ly.
 static int cleanLine(char* buffer, int n)
 {
-    const unsigned char IAC = 0xFF;
-    int out = 0;
+    string s;
     for (int i = 0; i < n; i++)
     {
-        unsigned char c = (unsigned char)buffer[i];
-        if (c == IAC)
+        unsigned char c = buffer[i];
+        if (c == 0xFF)
         {
-            if (i + 1 < n && (unsigned char)buffer[i + 1] >= 251 && (unsigned char)buffer[i + 1] <= 254)
-                i += 2;
-            else
-                i += 1;
-            continue;
+            i += 2;
         }
-        if (c == 0x08 || c == 0x7F)
+        else if (c == 0x08 || c == 0x7F)
         {
-            // xoa ca mot ky tu UTF-8 (cac byte 10xxxxxx va byte dau)
-            while (out > 0 && ((unsigned char)buffer[out - 1] & 0xC0) == 0x80)
-                out--;
-            if (out > 0)
-                out--;
-            continue;
+            while (!s.empty() && (s.back() & 0xC0) == 0x80)
+                s.pop_back();
+            if (!s.empty())
+                s.pop_back();
         }
-        buffer[out++] = (char)c;
+        else
+        {
+            s += c;
+        }
     }
-    buffer[out] = 0;
-    return out;
+    memcpy(buffer, s.data(), s.size());
+    buffer[s.size()] = 0;
+    return (int)s.size();
 }
 
 int FTPServer::readCmd(TcpSocket* slave, char* buffer, int buflen)

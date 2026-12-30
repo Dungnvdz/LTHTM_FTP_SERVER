@@ -366,7 +366,7 @@ void FTPSession::doNoop(char* cmd_argv[], int cmd_argc)
 
 void FTPSession::doSyst(char* cmd_argv[], int cmd_argc)
 {
-    reply(215, "UNIX emulated by Nhom 5 FTP Server");
+    reply(215, "UNIX emulated FTP Server");
 }
 
 void FTPSession::doFeat(char* cmd_argv[], int cmd_argc)
